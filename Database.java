@@ -36,6 +36,9 @@ class Database implements AutoCloseable {
                     + "part_id VARCHAR(64) NOT NULL, quantity INT NOT NULL CHECK(quantity > 0), "
                     + "FOREIGN KEY(job_id) REFERENCES repair_jobs(id), "
                     + "FOREIGN KEY(part_id) REFERENCES spare_parts(id))" + suffix);
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS job_progress ("
+                    + "job_id VARCHAR(64) PRIMARY KEY, status VARCHAR(32) NOT NULL, "
+                    + "FOREIGN KEY(job_id) REFERENCES repair_jobs(id))" + suffix);
             try (ResultSet rows = statement.executeQuery("SELECT ENGINE FROM information_schema.TABLES "
                     + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage')")) {
                 while (rows.next()) {
@@ -46,6 +49,37 @@ class Database implements AutoCloseable {
             connection.close();
             throw e;
         }
+    }
+
+    public synchronized String status(String id) throws SQLException {
+        job(id);
+        try (PreparedStatement query = connection.prepareStatement("SELECT status FROM job_progress WHERE job_id=?")) {
+            query.setString(1, id);
+            try (ResultSet rows = query.executeQuery()) { return rows.next() ? rows.getString(1) : "RECEIVED"; }
+        }
+    }
+
+    public synchronized void advanceJob(String id) throws SQLException {
+        String current = status(id);
+        String next = switch (current) {
+            case "RECEIVED" -> "IN_REPAIR";
+            case "IN_REPAIR" -> "READY";
+            case "READY" -> "DELIVERED";
+            default -> throw new ShopException("Delivered jobs are read-only.");
+        };
+        try (PreparedStatement query = connection.prepareStatement(
+                "INSERT INTO job_progress(job_id,status) VALUES (?,?) ON DUPLICATE KEY UPDATE status=?")) {
+            query.setString(1, id); query.setString(2, next); query.setString(3, next); query.executeUpdate();
+        }
+    }
+
+    public synchronized List<RepairJob> jobs() throws SQLException {
+        List<RepairJob> result = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT id,device,issue FROM repair_jobs ORDER BY id")) {
+            while (rows.next()) result.add(new RepairJob(rows.getString(1), rows.getString(2), rows.getString(3)));
+        }
+        return result;
     }
 
     public synchronized List<Part> parts() throws SQLException {
@@ -98,6 +132,8 @@ class Database implements AutoCloseable {
 
     public synchronized int usePart(String job, String part, int quantity) throws SQLException {
         Entity.positive(quantity);
+        String state = status(job);
+        if (state.equals("READY") || state.equals("DELIVERED")) throw new ShopException("Ready/delivered jobs are read-only.");
         connection.setAutoCommit(false);
         int available;
         try {

@@ -1,6 +1,30 @@
 ﻿# Repair Shop — compact syllabus version
 
-591 Java lines across four files, including comments and blank lines.
+## New browser workspace
+
+Run `run-web.cmd` in a terminal, enter your MySQL credentials, then open
+**http://127.0.0.1:8080**. Complete the MySQL setup below first. Environment login
+uses `REPAIR_DB_USER` and `REPAIR_DB_PASSWORD`; `REPAIR_WEB_PORT` overrides 8080.
+Stop with Ctrl+C. Launch from the project directory so the `web/` assets resolve.
+
+The responsive website includes searchable stock and job registers, restocking,
+transactional part usage, job progression, low-stock reports and CSV downloads.
+Jobs progress Received → In repair → Ready → Delivered. Ready/delivered jobs
+reject part usage. Existing jobs default to Received; workflow state is stored
+in the new `job_progress` table without changing existing records.
+
+This is a **local single-operator prototype**, not an internet-ready service.
+There are no accounts, payments, invoices, customer notifications or audit trail.
+The server binds to loopback and checks browser origins on writes. Do not expose
+it publicly without authentication, TLS and a security review. Run one application
+instance per shop; do not run the CLI and web server against the same database
+simultaneously. Refresh to see another browser's changes.
+
+See [Unit VI documentation](docs/UNIT_VI.md) for architecture, limitations and tests.
+
+## Console application
+
+The original four-file console application remains available.
 Uses Java 17 and MySQL through JDBC. The only external library is the MySQL
 JDBC driver in lib/. No Maven, H2, CSV library or testing framework is required.
 
