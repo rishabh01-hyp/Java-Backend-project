@@ -55,15 +55,19 @@ class Csv {
     }
 
     public static void write(String path, List<String[]> rows) throws IOException {
-        try (FileWriter writer = new FileWriter(path, StandardCharsets.UTF_8)) {
-            for (String[] row : rows) {
-                for (int i = 0; i < row.length; i++) {
-                    if (i > 0) writer.write(',');
-                    writer.write('"' + row[i].replace("\"", "\"\"") + '"');
-                }
-                writer.write(System.lineSeparator());
+    save(path, rows);
+    System.out.println("Exported: " + path);
+}
+
+static void save(String path, List<String[]> rows) throws IOException {
+    try (FileWriter writer = new FileWriter(path, StandardCharsets.UTF_8)) {
+        for (String[] row : rows) {
+            for (int i = 0; i < row.length; i++) {
+                if (i > 0) writer.write(',');
+                writer.write('"' + row[i].replace("\"", "\"\"") + '"');
             }
+            writer.write(System.lineSeparator());
         }
-        System.out.println("Exported: " + path);
     }
+}
 }

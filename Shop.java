@@ -79,7 +79,7 @@ class RepairJob extends Entity {
 }
 
 interface UsageTask {
-    String perform() throws SQLException;
+    String perform() throws SQLException, InsufficientStockException;
 }
 
 /** A single consumer processes tasks; this object's monitor protects the queue. */
@@ -114,7 +114,9 @@ class UsageWorker implements Runnable {
             }
             String result;
             try { result = task.perform(); }
-            catch (SQLException | RuntimeException e) { result = "Request failed: " + e.getMessage(); }
+            catch (SQLException | InsufficientStockException | RuntimeException e) {
+                result = "Request failed: " + e.getMessage();
+            }
             synchronized (this) {
                 results.add(result);
                 busy = false;

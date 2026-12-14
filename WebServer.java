@@ -91,6 +91,8 @@ public class WebServer {
                 if (!x.getRequestMethod().equals("GET") || !assets.containsKey(path)) { send(x, 404, "text/plain", "Not found"); return; }
                 String type = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/html";
                 send(x, 200, type, Files.readString(Path.of("web", assets.get(path))));
+                } catch (InsufficientStockException e) {
+                send(x, 400, "application/json", "{\"error\":" + json(e.getMessage()) + "}");
             } catch (IllegalArgumentException e) {
                 send(x, 400, "application/json", "{\"error\":" + json(e instanceof NumberFormatException ? "Enter a whole number within the supported range." : e.getMessage()) + "}");
             } catch (SQLException e) {

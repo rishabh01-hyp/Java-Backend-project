@@ -39,6 +39,8 @@ class Database implements AutoCloseable {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS job_progress ("
                     + "job_id VARCHAR(64) PRIMARY KEY, status VARCHAR(32) NOT NULL, "
                     + "FOREIGN KEY(job_id) REFERENCES repair_jobs(id))" + suffix);
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS urgent_jobs ("
+                    + "job_id VARCHAR(64) PRIMARY KEY, FOREIGN KEY(job_id) REFERENCES repair_jobs(id))" + suffix);
             try (ResultSet rows = statement.executeQuery("SELECT ENGINE FROM information_schema.TABLES "
                     + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage')")) {
                 while (rows.next()) {
@@ -72,6 +74,25 @@ class Database implements AutoCloseable {
             query.setString(1, id); query.setString(2, next); query.setString(3, next); query.executeUpdate();
         }
     }
+
+
+    public synchronized void markUrgent(String id) throws SQLException {
+    job(id);
+    try (PreparedStatement query = connection.prepareStatement("INSERT IGNORE INTO urgent_jobs VALUES (?)")) {
+        query.setString(1, id);
+        query.executeUpdate();
+    }
+}
+
+    public synchronized Set<String> urgentJobs() throws SQLException {
+    Set<String> ids = new HashSet<>();
+    try (Statement statement = connection.createStatement();
+         ResultSet rows = statement.executeQuery("SELECT job_id FROM urgent_jobs")) {
+        while (rows.next()) ids.add(rows.getString(1));
+    }
+    return ids;
+}
+
 
     public synchronized List<RepairJob> jobs() throws SQLException {
         List<RepairJob> result = new ArrayList<>();
@@ -130,40 +151,54 @@ class Database implements AutoCloseable {
         }
     }
 
-    public synchronized int usePart(String job, String part, int quantity) throws SQLException {
-        Entity.positive(quantity);
-        String state = status(job);
-        if (state.equals("READY") || state.equals("DELIVERED")) throw new ShopException("Ready/delivered jobs are read-only.");
-        connection.setAutoCommit(false);
-        int available;
-        try {
-            try (PreparedStatement query = connection.prepareStatement("SELECT quantity FROM spare_parts WHERE id=? FOR UPDATE")) {
-                query.setString(1, part);
-                try (ResultSet rows = query.executeQuery()) {
-                    if (!rows.next()) throw new ShopException("Unknown part: " + part);
-                    available = rows.getInt(1);
-                }
-            }
-            if (quantity > available) throw new ShopException("Insufficient stock: " + available);
-            try (PreparedStatement query = connection.prepareStatement("UPDATE spare_parts SET quantity=? WHERE id=?")) {
-                query.setInt(1, available - quantity);
-                query.setString(2, part);
-                query.executeUpdate();
-            }
-            try (PreparedStatement query = connection.prepareStatement("INSERT INTO part_usage(job_id,part_id,quantity) VALUES (?,?,?)")) {
-                query.setString(1, job);
-                query.setString(2, part);
-                query.setInt(3, quantity);
-                query.executeUpdate();
-            }
-            connection.commit();
-        } catch (SQLException | RuntimeException e) {
-            rollbackAfterFailure(e);
-            throw e;
-        }
-        restoreAutoCommit();
-        return available - quantity;
+    public synchronized int usePart(String job, String part, int quantity)
+        throws SQLException, InsufficientStockException {
+    Entity.positive(quantity);
+    String state = status(job);
+    if (state.equals("READY") || state.equals("DELIVERED")) {
+        throw new ShopException("Ready/delivered jobs are read-only.");
     }
+
+    connection.setAutoCommit(false);          // start transaction
+    int available;
+    try {
+        // lock the part row and read its stock
+        try (PreparedStatement query = connection.prepareStatement(
+                "SELECT quantity FROM spare_parts WHERE id=? FOR UPDATE")) {
+            query.setString(1, part);
+            try (ResultSet rows = query.executeQuery()) {
+                if (!rows.next()) throw new ShopException("Unknown part: " + part);
+                available = rows.getInt(1);
+            }
+        }
+
+        if (quantity > available) throw new InsufficientStockException(available);
+
+        
+        try (PreparedStatement query = connection.prepareStatement(
+                "UPDATE spare_parts SET quantity=? WHERE id=?")) {
+            query.setInt(1, available - quantity);
+            query.setString(2, part);
+            query.executeUpdate();
+        }
+
+        
+        try (PreparedStatement query = connection.prepareStatement(
+                "INSERT INTO part_usage(job_id,part_id,quantity) VALUES (?,?,?)")) {
+            query.setString(1, job);
+            query.setString(2, part);
+            query.setInt(3, quantity);
+            query.executeUpdate();
+        }
+
+        connection.commit();
+    } catch (SQLException | InsufficientStockException | RuntimeException e) {
+        rollbackAfterFailure(e);              
+        throw e;
+    }
+    restoreAutoCommit();
+    return available - quantity;             
+}
 
     private void rollbackAfterFailure(Exception failure) {
         try {
