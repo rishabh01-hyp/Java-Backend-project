@@ -4,7 +4,10 @@ import java.sql.SQLException;
 import java.util.*;
 import java.util.stream.*;
 
-/** Add-on features. Change the values and messages freely. */
+/**
+ * Provides additional repair shop features, including automatic backups,
+ * inventory analytics, receipts and batch restocking.
+ */
 
 // [Exceptions] custom CHECKED exception: callers must catch or declare it
 class InsufficientStockException extends Exception {
@@ -20,6 +23,7 @@ class AutoBackup {
 
     AutoBackup(Database db) { this.db = db; }
 
+    // Starts automatic inventory backups or stops an active backup.
     void toggle() {
         if (thread != null) { stop(); return; }
         thread = new Thread(() -> {
@@ -42,6 +46,7 @@ class AutoBackup {
         System.out.println("Backup ON, state: " + thread.getState());
     }
 
+    // Stops the backup thread and waits for it to finish.
     void stop() {
         if (thread == null) return;
         thread.interrupt();
@@ -51,6 +56,7 @@ class AutoBackup {
         thread = null;
     }
 
+    // Saves the current inventory and creates a secondary backup copy.
     private void save() throws SQLException, IOException {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[]{"id", "name", "quantity"});
@@ -85,6 +91,7 @@ class Features {
         return parts.stream().mapToInt(Part::getQuantity).sum();
     }
 
+    // Displays inventory statistics, usage summaries and job information.
     static void analytics(Database db) throws SQLException {
         List<Part> parts = db.parts();
         List<RepairJob> jobs = db.jobs();
@@ -124,6 +131,7 @@ class Features {
     }
 
     // [Strings] StringBuffer receipt
+    // Generates a receipt containing the details of a repair job.
     static void receipt(Database db, String jobId) throws SQLException {
         RepairJob job = db.job(jobId);
         StringBuffer out = new StringBuffer("\n===== REPAIR RECEIPT =====\n");
@@ -136,6 +144,7 @@ class Features {
     }
 
     // [Files] StreamTokenizer: file of "PARTID QUANTITY" pairs, e.g. P201 10
+    // Reads part IDs and quantities from a file to update inventory stock.
     static void batchRestock(Database db, String path) throws IOException, SQLException {
         try (Reader reader = new FileReader(path, StandardCharsets.UTF_8)) {
             StreamTokenizer t = new StreamTokenizer(reader);
@@ -152,6 +161,7 @@ class Features {
     }
 
     // [Iterator] safe removal while traversing
+    // Displays parts whose stock quantity is at or below the given threshold.
     static void reorderList(Database db, int threshold) throws SQLException {
         List<Part> parts = db.parts();
         for (Iterator<Part> it = parts.iterator(); it.hasNext(); )
