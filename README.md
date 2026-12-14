@@ -1,4 +1,4 @@
-﻿# Repair Shop: Inventory and Job Cards
+# Repair Shop: Inventory and Job Cards
 
 A Java and MySQL application for a small repair workshop. It tracks spare parts, repair jobs and part usage through a console menu or a local web page.
 
@@ -40,6 +40,15 @@ The application creates the tables on startup. It asks for your MySQL login unle
 ```
 
 Do not run both against the same database at once.
+
+## Environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `REPAIR_DB_USER` | MySQL username | `repair_app` (or `root` when prompted) |
+| `REPAIR_DB_PASSWORD` | MySQL password (skips terminal prompt) | None |
+| `REPAIR_DB_URL` | JDBC connection URL | `jdbc:mysql://localhost:3306/repair_shop?connectTimeout=5000&socketTimeout=15000` |
+| `REPAIR_WEB_PORT` | Local HTTP port for `WebServer` | `8080` |
 
 ## Test
 
