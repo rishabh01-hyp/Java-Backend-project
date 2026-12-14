@@ -39,6 +39,19 @@ public class CliTests {
         rejects(() -> Entity.positive(0));
         check(new Part(" P1 ", " Battery ", 0).getName().equals("Battery"));
         check(new Part("P1", "Battery", Integer.MAX_VALUE).getQuantity() == Integer.MAX_VALUE);
+        String banner = Terminal.banner();
+        check(banner.contains("Repair Shop - Jobs, Parts & Reports"));
+        check(banner.lines().noneMatch(line -> line.length() > 76));
+        String menu = Terminal.menuText("Repair Shop Main Menu", java.util.List.of("1. Jobs", "0. Exit"));
+        check(menu.contains("= REPAIR SHOP MAIN MENU ="));
+        check(menu.contains("\n1. Jobs\n0. Exit\n" + "=".repeat(76)));
+        var stock = Terminal.render(java.util.List.of("Part ID", "In stock"),
+                java.util.List.of(java.util.List.of("P1", "12")));
+        check(stock.contains("+---------+----------+"));
+        check(stock.contains("| P1      | 12       |"));
+        var wrapped = Terminal.render(java.util.List.of("Notes"), java.util.List.of(java.util.List.of("x".repeat(90))));
+        check(wrapped.lines().noneMatch(line -> line.length() > 80));
+        check(wrapped.contains("| " + "x".repeat(14)));
         System.out.println("Passed " + checks + " checks.");
     }
 }

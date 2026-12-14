@@ -14,6 +14,7 @@ public class Main {
     }
 
     public static void main(String[] args) {
+        System.out.print(Terminal.banner());
         try (Database db = new Database()) {
             new Main(db).run();
         } catch (SQLException | IllegalArgumentException e) {
@@ -27,7 +28,7 @@ public class Main {
 
     private void run() {
         try {
-            menu("Repair shop", "Exit", option("Jobs", this::jobs), option("Parts", this::inventory),
+            menu("Repair Shop Main Menu", "Exit", option("Jobs", this::jobs), option("Parts", this::inventory),
                     option("Reports and files", this::reports));
             System.out.println("Goodbye.");
         } finally {
@@ -62,7 +63,9 @@ public class Main {
             System.out.println("No jobs found. To add one, choose New job.");
             return;
         }
-        cards.forEach(c -> System.out.println(c.job().description() + " | " + statusLabel(c.status())));
+        Terminal.table(List.of("Job ID", "Vehicle / device", "Problem", "Status"), cards.stream()
+                .map(c -> List.of(c.job().getId(), c.job().getDevice(), c.job().getIssue(), statusLabel(c.status())))
+                .toList());
         String id = text("Job ID to open (Enter to go back): ");
         if (!id.isEmpty()) openJob(Entity.validId(id));
     }
@@ -127,22 +130,27 @@ public class Main {
 
     private void showJob(String id) throws SQLException {
         Database.JobCard card = db.job(id);
-        System.out.println("\n=== " + id + " | " + card.job().getDevice() + " | " + statusLabel(card.status()) + " ===");
-        if (!card.customer().isEmpty()) System.out.println("Customer: " + card.customer());
-        if (!card.phone().isEmpty()) System.out.println("Phone: " + card.phone());
+        List<String> details = new ArrayList<>();
+        details.add("Vehicle / device: " + card.job().getDevice());
+        details.add("Status: " + statusLabel(card.status()));
+        if (!card.customer().isEmpty()) details.add("Customer: " + card.customer());
+        if (!card.phone().isEmpty()) details.add("Phone: " + card.phone());
         List<Database.Task> tasks = db.tasks(id);
         String issue = card.job().getIssue();
-        if (tasks.stream().noneMatch(t -> t.description().equals(issue))) System.out.println("Reported problem: " + issue);
+        details.add("");
+        if (tasks.stream().noneMatch(t -> t.description().equals(issue))) details.add("Reported problem: " + issue);
         if (!tasks.isEmpty()) {
-            System.out.println("Problems:");
-            tasks.forEach(t -> System.out.println(t.number() + ". " + t.description() + (t.done() ? " (fixed)" : " (not fixed)")));
+            details.add("Problems");
+            tasks.forEach(t -> details.add("  " + t.number() + ". " + t.description() + (t.done() ? " (fixed)" : " (not fixed)")));
         }
         List<Database.Usage> usage = db.usage(id);
-        if (usage.isEmpty()) System.out.println("No parts used yet.");
+        details.add("");
+        if (usage.isEmpty()) details.add("No parts used yet.");
         else {
-            System.out.println("Parts used:");
-            usage.forEach(u -> System.out.println(u.part() + " | " + u.name() + " x" + u.quantity()));
+            details.add("Parts used");
+            usage.forEach(u -> details.add("  " + u.name() + " (" + u.part() + ") x" + u.quantity()));
         }
+        Terminal.panel("Job card: " + id, details);
     }
 
     private void deleteJob() throws SQLException {
@@ -177,11 +185,14 @@ public class Main {
         menu("Reports and files", "Back", option("Shop summary", () -> {
             List<Database.JobCard> jobs = db.jobs();
             List<Part> parts = db.parts();
-            System.out.println("Awaiting repair: " + count(jobs, "RECEIVED") + " | In repair: " + count(jobs, "IN_REPAIR")
-                    + " | Ready for pickup: " + count(jobs, "READY"));
-            System.out.println("Picked up: " + count(jobs, "DELIVERED") + " | Cancelled: " + count(jobs, "CANCELLED"));
-            System.out.println("Stock units: " + parts.stream().mapToLong(Part::getQuantity).sum()
-                    + " | Out-of-stock parts: " + parts.stream().filter(p -> p.getQuantity() == 0).count());
+            Terminal.table(List.of("Shop summary", "Count"), List.of(
+                    List.of("Waiting for repair", Long.toString(count(jobs, "RECEIVED"))),
+                    List.of("In repair", Long.toString(count(jobs, "IN_REPAIR"))),
+                    List.of("Ready for pickup", Long.toString(count(jobs, "READY"))),
+                    List.of("Picked up", Long.toString(count(jobs, "DELIVERED"))),
+                    List.of("Cancelled", Long.toString(count(jobs, "CANCELLED"))),
+                    List.of("Stock units", Long.toString(parts.stream().mapToLong(Part::getQuantity).sum())),
+                    List.of("Out-of-stock parts", Long.toString(parts.stream().filter(p -> p.getQuantity() == 0).count()))));
         }), option("Parts running low", () -> {
             int limit = Entity.nonnegative(number("Show parts with this many or fewer left: "));
             List<Part> parts = db.parts().stream().filter(p -> p.getQuantity() <= limit)
@@ -190,7 +201,9 @@ public class Main {
             export(inventoryRows(parts));
         }), option("Parts used on jobs", () -> {
             List<Database.Usage> usage = db.usage(null);
-            printRows(usage.stream().map(u -> u.job() + " | " + u.part() + " | " + u.name() + " | " + u.quantity()).toList());
+            if (usage.isEmpty()) System.out.println("No parts used yet.");
+            else Terminal.table(List.of("Job ID", "Part ID", "Part name", "Used"), usage.stream()
+                    .map(u -> List.of(u.job(), u.part(), u.name(), Long.toString(u.quantity()))).toList());
             List<String[]> rows = new ArrayList<>();
             rows.add(new String[]{"job_id", "part_id", "quantity"});
             usage.forEach(u -> rows.add(new String[]{u.job(), u.part(), Long.toString(u.quantity())}));
@@ -260,12 +273,9 @@ public class Main {
     }
 
     private static void showStock(List<Part> parts) {
-        printRows(parts.stream().map(Part::description).toList());
-    }
-
-    private static void printRows(List<String> lines) {
-        if (lines.isEmpty()) System.out.println("No records.");
-        lines.forEach(System.out::println);
+        if (parts.isEmpty()) System.out.println("No parts found.");
+        else Terminal.table(List.of("Part ID", "Part name", "In stock"), parts.stream()
+                .map(p -> List.of(p.getId(), p.getName(), Integer.toString(p.getQuantity()))).toList());
     }
 
     private String text(String prompt) { System.out.print(prompt); return input.nextLine().trim(); }
@@ -283,11 +293,12 @@ public class Main {
     }
 
     private boolean choose(String title, String back, List<Option> choices) {
-        System.out.println("\n" + title);
-        for (int i = 0; i < choices.size(); i++) System.out.println((i + 1) + ". " + choices.get(i).label());
-        System.out.println("0. " + back);
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < choices.size(); i++) lines.add((i + 1) + ". " + choices.get(i).label());
+        lines.add("0. " + back);
+        System.out.print(Terminal.menuText(title, lines));
         try {
-            int choice = number("Enter a number: ");
+            int choice = number("Enter your choice: ");
             if (choice == 0) return false;
             if (choice < 1 || choice > choices.size()) throw new ShopException("Pick a number from 0 to " + choices.size() + ".");
             choices.get(choice - 1).action().run();

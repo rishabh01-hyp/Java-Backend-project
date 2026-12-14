@@ -31,7 +31,7 @@ place. Older jobs retain their reported issue; if the job is still open, use
 Manual build and launch (use `:` instead of `;` on Linux/macOS):
 
 ```powershell
-javac -encoding UTF-8 --release 17 -d out Main.java Shop.java Database.java Csv.java Extras.java
+javac -encoding UTF-8 --release 17 -d out *.java
 java -cp "out;lib/*" Main
 ```
 
@@ -69,6 +69,7 @@ while the app is running.
 | File | Role |
 | --- | --- |
 | `Main.java` | Menus, job-card display, inventory and reports |
+| `Terminal.java` | Bordered menus and aligned output tables |
 | `Shop.java` | Part/job models and validation |
 | `Database.java` | Prepared SQL, persistence and stock transactions |
 | `Csv.java` | CSV reading and writing |
