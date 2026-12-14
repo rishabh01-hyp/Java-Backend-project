@@ -1,88 +1,48 @@
-# Unit VI — project plan and viva guide
-
-## Problem and scope
-A small repair workshop needs reliable stock counts and a clear repair queue.
-The operator checks in devices, records consumed parts, receives supplies and
-hands completed repairs back. A browser interface replaces memorized menu choices.
-
-Implemented use cases: create job; advance job; add/search parts; restock;
-consume parts against an open job; reject insufficient stock; inspect low stock;
-export inventory/usage; prevent deletion of referenced parts.
-
-Future iterations: customer/contact records and consent, technician assignment,
-prices and tax invoices, dated audit events, cancellation/returns, backups,
-authentication/authorization, pagination and multi-instance transaction locking.
-Do not treat this prototype as an invoicing or customer-data system.
-
-## Structure and data flow
-- `Shop.java`: entities, shared validation, custom exception, CLI queue worker.
-- `Database.java`: synchronized JDBC repository, SQL transactions and workflow.
-- `WebServer.java`: loopback HTTP server, bounded request bodies, request parsing,
-  JSON serialization, controlled static assets, safe error responses.
-- `web/index.html`, `web/style.css`, `web/app.js`: accessible forms, responsive
-  views, search, reports and downloads; dynamic values are HTML-escaped.
-- `Main.java`, `Csv.java`: original CLI and file import/export.
-
-Browser form → URL-encoded POST → server validation → repository → prepared SQL
-→ commit/rollback → response → refreshed snapshot → rendered registers.
-ArrayLists hold snapshots; Maps hold form fields; Streams map snapshot values
-and format report payloads. MySQL, rather than browser storage, is authoritative.
-Usage aggregation happens in SQL; low-stock filtering/sorting happens in the
-browser. The CLI demonstrates the producer/consumer worker separately.
+# Unit VI — repair shop project and viva guide
 
 ## Data model
-- spare_parts: id PK, name, nonnegative quantity.
-- repair_jobs: id PK, device, issue.
-- part_usage: usage_id PK, job_id FK, part_id FK, positive quantity.
-- job_progress: job_id PK/FK, status. Missing row means RECEIVED for legacy jobs.
-One job has many usages; one part has many usages; a job has at most one progress
-record. Foreign keys preserve history. Quantities are integer units, not money.
 
-Stock allocation locks its part row (`FOR UPDATE`), checks availability, deducts
-stock and inserts usage in one transaction. Failures roll back. Synchronized
-repository access serializes this application's concurrent HTTP requests over
-one connection. Eight request threads serve the browser. This is not a connection
-pool or a multi-server design. A deployment with multiple application instances
-needs transactional job-state locking/version checks and a pooled repository.
+- `repair_jobs`: job ID, vehicle/device, first reported issue.
+- `job_contacts`: optional name and phone for a job card.
+- `job_tasks`: multiple numbered checklist items per job, each done or open.
+- `job_progress`: current status; no row means Received.
+- `spare_parts`: part ID, name and stock count.
+- `part_usage`: each time stock was consumed on a job. Reports aggregate quantities.
 
-## Validation and refinement
-IDs permit only 1–64 letters/digits/_/-. Names are required and length-limited.
-Quantities are whole integers with overflow checks on restock. Browser validation
-improves feedback; server/model validation remains authoritative. Database errors
-are logged on the server, not exposed as raw SQL in the browser. No arbitrary
-file paths are served. CSV export quotes fields and neutralizes spreadsheet
-formula prefixes. Confirmations protect deletion and lifecycle advancement.
+Deleting an eligible job removes its checklist, contact and status. Usage keeps
+foreign-key references to both jobs and inventory, preventing deletion of
+records that are needed for history. Cancellation changes status only.
 
-## Repeatable test evidence
-Run:
-```
-javac --release 17 -d out Main.java Shop.java Database.java Csv.java WebServer.java WebTests.java
-java -cp out WebTests
-```
-`WebTests` covers JSON escaping, Unicode, form decoding, invalid IDs, required
-fields, quantity boundaries and name length. These tests do not require MySQL.
+## Walkthrough
 
-Manual integration checklist (requires a separate test database):
-1. Add P-DEMO / Battery / 5; create J-DEMO / Phone / No power.
-2. Start repair; consume 2 units. Stock becomes 3; usage report shows 2.
-3. Consume 4 units: rejected; stock and history remain unchanged.
-4. In two tabs attempt to consume the final 3 units: only one succeeds.
-5. Mark ready, then request more parts: rejected. Hand over; no next action.
-6. Restock by 2; reject zero, negative and overflowing quantities.
-7. Duplicate an ID: rejected without a partial record.
-8. Delete a used part: rejected by the FK. Delete an unused part: succeeds.
-9. Search text containing HTML: rendered as text, not executable markup.
-10. Export both CSV reports; check commas, quotes and formula-prefix names.
-11. Restart server: jobs, progress, stock and usage persist.
-12. Test keyboard navigation and a narrow mobile viewport; inspect empty states.
-13. Stop MySQL: errors should be visible without claiming a successful save.
+1. `Main` reads input and dispatches to a menu action.
+2. `Shop.java` validates IDs and models. `Database` uses prepared statements
+   to query or update MySQL and maps results back to objects.
+3. Recording a part locks the stock row (`FOR UPDATE`), checks availability,
+   deducts stock and inserts the usage record in one transaction. On a failure,
+   rollback prevents a partial update. Job creation and CSV import also group
+   related writes in transactions.
+4. A job card combines the job, contact, status, checklist and named parts used.
+   The CLI no longer uses a background worker; every action reports its result
+   before the next prompt. The app is intended for a single operator/instance.
 
-Record screenshots and observed values when running these scenarios. The automated
-checks are not evidence that MySQL/browser integration has been exercised.
+## Demonstration checks
 
-## Viva prompts
-Explain why JDBC beats a CSV file for concurrent stock changes; distinguish client
-validation from server validation; walk through rollback after failed usage;
-explain FK deletion protection; describe synchronized versus database row locking;
-show how escaping prevents stored HTML injection; identify why local operation
-is not equivalent to production readiness.
+Use a separate test database:
+
+1. Create a bike job with air filter and engine oil checklist items. Open the
+   card and find the job by vehicle or customer.
+2. Start the repair. Try to mark Ready before finishing the checklist; it must
+   fail. Toggle both items done, then mark Ready successfully.
+3. While in repair, record two different parts. Try to consume more than is
+   available. Stock and the job card must remain unchanged after the failure.
+4. Verify that a Ready job rejects new usage, then mark it Delivered. Restart
+   and make sure contact details, checklist, quantities and status persist.
+5. Delete an unused job with a checklist. Try deleting a job with usage and
+   its referenced part; both must fail. Cancel an unfinished job with usage
+   and check that the stock and history are unchanged.
+6. Export inventory and usage. Import new parts from a CSV, then import the same
+   file again; the second import must not add any records.
+
+Run `javac --release 17 -d out *.java` and `java -cp out CliTests` for the
+no-database checks.

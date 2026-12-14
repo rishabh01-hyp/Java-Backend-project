@@ -1,92 +1,83 @@
-# Repair Shop: Inventory and Job Cards
+# Repair Shop — terminal service desk
 
-A Java and MySQL application for a small repair workshop. It tracks spare parts, repair jobs and part usage through a console menu or a local web page.
+A Java 17 / MySQL CLI for one repair-shop operator. The main menu has three areas:
+**Jobs**, **Parts**, and **Reports and files**.
 
-## Features
+## Run on Windows
 
-**Console and web**
-- Add, list, restock and delete spare parts
-- Create repair jobs and record the parts used
-- Low-stock report and CSV export
-- Job stages: Received → In repair → Ready → Delivered
-
-**Console only**
-- Urgent jobs and priority waiting queue
-- Analytics: top used parts, stock levels, job-by-part matrix
-- Repair receipt and reorder list
-- CSV import and batch restock from a file
-- Background auto-backup of inventory
-
-## Requirements
-- JDK 17 or later
-- MySQL Server 8 or later
-- MySQL Connector/J (included in `lib/`)
-
-## Setup
-
-Create the database once:
+Install a JDK (17+) and MySQL Server (8+). Start MySQL and create the database as
+an administrator:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS repair_shop CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 ```
 
-The application creates the tables on startup. It asks for your MySQL login unless `REPAIR_DB_PASSWORD` is set.
+Use an existing MySQL account, or create a dedicated one (replace the password):
 
-## Run (Windows)
-
-```powershell
-.\run-local.cmd     # console
-.\run-web.cmd       # web, then open http://127.0.0.1:8080
+```sql
+CREATE USER IF NOT EXISTS 'repair_app'@'localhost' IDENTIFIED BY 'YOUR_PASSWORD';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES ON repair_shop.* TO 'repair_app'@'localhost';
 ```
 
-Do not run both against the same database at once.
+From PowerShell, run `.\run-local.cmd` from the project directory and enter your
+MySQL credentials. The password prompt is hidden. To run non-interactively, set
+`REPAIR_DB_USER` and `REPAIR_DB_PASSWORD`. Use `REPAIR_DB_URL` to override the
+JDBC URL (default database: `repair_shop` on localhost).
 
-## Environment variables
+The app creates missing tables. Existing jobs, status, stock and usage stay in
+place. Older jobs retain their reported issue; if the job is still open, use
+**Add problem** to give it a checklist. Use one app instance per database.
 
-| Variable | Purpose | Default |
-| --- | --- | --- |
-| `REPAIR_DB_USER` | MySQL username | `repair_app` (or `root` when prompted) |
-| `REPAIR_DB_PASSWORD` | MySQL password (skips terminal prompt) | None |
-| `REPAIR_DB_URL` | JDBC connection URL | `jdbc:mysql://localhost:3306/repair_shop?connectTimeout=5000&socketTimeout=15000` |
-| `REPAIR_WEB_PORT` | Local HTTP port for `WebServer` | `8080` |
-
-## Test
+Manual build and launch (use `:` instead of `;` on Linux/macOS):
 
 ```powershell
-javac -encoding utf8 --release 17 -d out *.java
-java -cp out WebTests
+javac -encoding UTF-8 --release 17 -d out Main.java Shop.java Database.java Csv.java Extras.java
+java -cp "out;lib/*" Main
 ```
 
-The 15 checks cover validation, JSON escaping and form decoding. They do not test the database.
+## Which option do I pick?
 
-## Project structure
-
-The project is organised into Java source files and supporting web resources.
-
-| File / Folder | Description |
+| I want to… | Pick |
 | --- | --- |
-| `Main.java` | Handles the console menu and user input |
-| `Shop.java` | Contains core models, custom exceptions and worker thread |
-| `Database.java` | Manages database connections, tables and transactions |
-| `Extras.java` | Contains additional features such as analytics, receipts and automatic backups |
-| `Csv.java` | Handles CSV file reading and writing |
-| `WebServer.java` | Manages the local web server |
-| `web/` | Contains the HTML, CSS and JavaScript resources |
-| `WebTests.java` | Contains automated tests for web-related functionality |
+| Book a repair | **Jobs → New job**. Enter each problem on a separate line. |
+| Work on a repair | **Jobs → Find and open a job**. Press Enter to see all jobs, then type the job ID. |
+| Record a part I used | Open the job, then pick **Add a part used**. Stock updates right away. |
+| Move a job along | Open the job and pick **Start repair**, **Mark ready for pickup**, or **Mark picked up**, whichever is shown. Mark every problem fixed before marking the job ready. |
+| Add or check stock | **Parts**. Choose **Add a new part**, **Add stock to an existing part**, or **See all parts**. |
+| Check low stock or use a CSV | **Reports and files**. |
 
-## Syllabus coverage
+The app doesn't load any sample records. It keeps existing MySQL records.
 
-| Topic | Where |
+**Delete a job** is only available for jobs that haven't been picked up and have
+no parts used. Use **Cancel this job** to stop an unfinished repair and keep its
+history. Cancellation doesn't return parts to stock. **Delete a part** is only
+allowed if the part has never been used on a job.
+
+To import or save stock CSVs, go to **Reports and files → Stock files (CSV)**.
+The stock CSV header is `id,name,quantity`. Imports add new IDs only and are
+all-or-nothing. Exports ask before replacing a file. Treat exported text as data
+when opening it in spreadsheet software.
+
+**Reports and files → More tools** has the urgent-job list, repair summaries,
+stock statistics, batch restocking, and automatic inventory backups. Batch
+restocking reads `PART_ID QUANTITY` pairs and saves each pair as it is read.
+Automatic backups are off by default and save inventory snapshots in `reports/`
+while the app is running.
+
+## Code walkthrough and checks
+
+| File | Role |
 | --- | --- |
-| Inheritance, abstraction, interfaces | `Entity`, `Part`, `RepairJob`, `UsageTask` |
-| Checked and unchecked exceptions | `InsufficientStockException`, `ShopException` |
-| Collections and Comparator | `PriorityQueue`, `TreeMap`, `TreeSet`, `LinkedHashMap` |
-| Threads and synchronization | `UsageWorker`, `AutoBackup` |
-| JDBC and transactions | `Database` |
-| Lambdas, streams, generics | `Features`, `Main` |
-| File handling | `Csv`, `AutoBackup`, `batchRestock` |
-| Multi-dimensional arrays, StringBuffer | `analytics`, `receipt` |
+| `Main.java` | Menus, job-card display, inventory and reports |
+| `Shop.java` | Part/job models and validation |
+| `Database.java` | Prepared SQL, persistence and stock transactions |
+| `Csv.java` | CSV reading and writing |
+| `Extras.java` | Optional reports and inventory tools |
 
-## Limitations
-- Single-user local prototype with no login system
-- Batch restock saves each line separately, so an error does not undo earlier lines
+```powershell
+javac --release 17 -d out *.java
+java -cp out CliTests
+```
+
+See [Unit VI notes](docs/UNIT_VI.md) for the data model and integration checks.
+This is a local repair-workflow app, not a point-of-sale or invoicing system.

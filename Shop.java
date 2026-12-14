@@ -1,19 +1,11 @@
-import java.sql.SQLException;
-import java.util.*;
-
 class ShopException extends IllegalArgumentException {
-    public ShopException(String message) {
-        super(message);
-    }
+    ShopException(String message) { super(message); }
 }
 
 abstract class Entity {
     private final String id;
 
-    protected Entity(String id) {
-        this.id = validId(id);
-    }
-
+    Entity(String id) { this.id = validId(id); }
     public String getId() { return id; }
     public abstract String description();
 
@@ -41,11 +33,11 @@ abstract class Entity {
     }
 }
 
-class Part extends Entity implements Comparable<Part> {
+class Part extends Entity {
     private final String name;
     private final int quantity;
 
-    public Part(String id, String name, int quantity) {
+    Part(String id, String name, int quantity) {
         super(id);
         this.name = required(name);
         this.quantity = nonnegative(quantity);
@@ -54,101 +46,21 @@ class Part extends Entity implements Comparable<Part> {
 
     public String getName() { return name; }
     public int getQuantity() { return quantity; }
-    @Override public int compareTo(Part other) { return getId().compareTo(other.getId()); }
-    @Override public String description() {
-        return String.format("%-12s %-30s Stock: %d", getId(), name, quantity);
-    }
+    @Override public String description() { return getId() + " | " + name + " | Stock: " + quantity; }
 }
 
 class RepairJob extends Entity {
     private final String device;
     private final String issue;
 
-    public RepairJob(String id, String device, String issue) {
+    RepairJob(String id, String device, String issue) {
         super(id);
         this.device = required(device);
         this.issue = required(issue);
-        if (this.device.length() > 255) throw new ShopException("Device name is too long.");
+        if (this.device.length() > 255) throw new ShopException("Vehicle/device name is too long.");
     }
 
     public String getDevice() { return device; }
     public String getIssue() { return issue; }
-    @Override public String description() {
-        return getId() + " | " + device + " | " + issue;
-    }
-}
-
-interface UsageTask {
-    String perform() throws SQLException, InsufficientStockException;
-}
-
-/** A single consumer processes tasks; this object's monitor protects the queue. */
-class UsageWorker implements Runnable {
-    private final Queue<UsageTask> queue = new LinkedList<>();
-    private final List<String> results = new ArrayList<>();
-    private final Thread thread = new Thread(this, "part-worker");
-    private boolean closing;
-    private boolean busy;
-
-    public void start() { thread.start(); }
-
-    public synchronized void submit(UsageTask task) {
-        if (closing || queue.size() >= 100 || results.size() >= 100) {
-            throw new ShopException("Queue unavailable. Use option 11 before submitting more.");
-        }
-        queue.add(task);
-        notifyAll();
-    }
-
-    @Override public void run() {
-        while (true) {
-            UsageTask task;
-            synchronized (this) {
-                while (queue.isEmpty() && !closing) {
-                    try { wait(); }
-                    catch (InterruptedException e) { closing = true; }
-                }
-                if (queue.isEmpty()) return;
-                task = queue.remove();
-                busy = true;
-            }
-            String result;
-            try { result = task.perform(); }
-            catch (SQLException | InsufficientStockException | RuntimeException e) {
-                result = "Request failed: " + e.getMessage();
-            }
-            synchronized (this) {
-                results.add(result);
-                busy = false;
-                notifyAll();
-            }
-        }
-    }
-
-    public synchronized void awaitIdle() {
-        boolean interrupted = false;
-        while (busy || !queue.isEmpty()) {
-            try { wait(); }
-            catch (InterruptedException e) { interrupted = true; }
-        }
-        if (interrupted) Thread.currentThread().interrupt();
-    }
-
-    public synchronized void printResults() {
-        results.forEach(System.out::println);
-        results.clear();
-    }
-
-    public void finish() {
-        synchronized (this) {
-            closing = true;
-            notifyAll();
-        }
-        boolean interrupted = false;
-        while (thread.isAlive()) {
-            try { thread.join(); }
-            catch (InterruptedException e) { interrupted = true; }
-        }
-        if (interrupted) Thread.currentThread().interrupt();
-    }
+    @Override public String description() { return getId() + " | " + device + " | " + issue; }
 }
