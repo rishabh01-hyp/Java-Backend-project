@@ -91,7 +91,7 @@ class Database implements AutoCloseable {
 
     private void insertTask(String id, String description) throws SQLException {
         description = Entity.required(description);
-        if (description.length() > 255) throw new ShopException("A problem must be at most 255 characters.");
+        if (description.length() > 255) throw new ShopException("A service item must be at most 255 characters.");
         update("INSERT INTO job_tasks(job_id,description) VALUES (?,?)", id, description);
     }
 
@@ -103,7 +103,7 @@ class Database implements AutoCloseable {
     void toggleTask(String id, long number) throws SQLException {
         requireOpen(job(id).status());
         if (update("UPDATE job_tasks SET done=NOT done WHERE job_id=? AND task_id=?", id, number) == 0) {
-            throw new ShopException("That problem number isn't on this job.");
+            throw new ShopException("That service item number isn't on this job.");
         }
     }
 
@@ -123,7 +123,7 @@ class Database implements AutoCloseable {
             default -> throw new ShopException("This job is closed.");
         };
         if (next.equals("READY") && tasks(id).stream().anyMatch(task -> !task.done())) {
-            throw new ShopException("Mark all problems fixed before marking the job ready.");
+            throw new ShopException("Finish all service items before marking the vehicle ready.");
         }
         saveStatus(id, next);
     }
@@ -139,7 +139,7 @@ class Database implements AutoCloseable {
     }
 
     void markUrgent(String id) throws SQLException {
-        if (!job(id).status().equals("RECEIVED")) throw new ShopException("Only jobs waiting for repair can be marked urgent.");
+        if (!job(id).status().equals("RECEIVED")) throw new ShopException("Only jobs waiting for service can be marked urgent.");
         update("INSERT INTO urgent_jobs(job_id) VALUES (?) ON DUPLICATE KEY UPDATE job_id=?", id, id);
     }
 

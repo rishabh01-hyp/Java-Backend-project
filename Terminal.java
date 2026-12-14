@@ -15,7 +15,7 @@ final class Terminal {
                 |_| \\_\\ \\___|| .__/  \\__,_||_||_|     |____/ |_| |_| \\___/ | .__/
                              |_|                                           |_|
 
-                    Repair Shop - Jobs, Parts & Reports
+                    Repair Shop - Bike & Car Service
                     Database: MySQL (JDBC)
                 """ + RULE + "\n";
     }

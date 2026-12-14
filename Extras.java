@@ -64,7 +64,7 @@ class Features {
         for (Database.JobCard card : db.jobs()) {
             if (card.status().equals("RECEIVED")) queue.add(card.job());
         }
-        if (queue.isEmpty()) System.out.println("No jobs waiting for repair.");
+        if (queue.isEmpty()) System.out.println("No vehicles waiting for service.");
         while (!queue.isEmpty()) {
             RepairJob job = queue.poll();
             System.out.println((urgent.contains(job.getId()) ? "[URGENT] " : "") + job.description());
@@ -81,7 +81,7 @@ class Features {
         System.out.println("Most-used parts:");
         used.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(5)
                 .forEach(e -> System.out.println(e.getKey() + ": " + e.getValue()));
-        System.out.println("Devices: " + jobs.stream().map(RepairJob::getDevice).distinct().toList());
+        System.out.println("Vehicles: " + jobs.stream().map(RepairJob::getDevice).distinct().toList());
         TreeMap<Integer, List<String>> byStock = new TreeMap<>();
         parts.forEach(p -> byStock.computeIfAbsent(p.getQuantity(), k -> new ArrayList<>()).add(p.getId()));
         System.out.println("Part IDs grouped by stock count: " + byStock);
@@ -102,7 +102,7 @@ class Features {
 
     static void receipt(Database db, String id) throws SQLException {
         Database.JobCard card = db.job(id);
-        StringBuffer text = new StringBuffer("\nRepair summary (not an invoice)\n");
+        StringBuffer text = new StringBuffer("\nVehicle service summary (not an invoice)\n");
         text.append(card.job().description()).append('\n').append(Main.statusLabel(card.status())).append('\n');
         for (Database.Usage row : db.usage(id)) {
             text.append(row.name()).append(" x").append(row.quantity()).append('\n');

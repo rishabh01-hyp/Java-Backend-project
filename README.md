@@ -1,7 +1,7 @@
-# Repair Shop — terminal service desk
+# Repair Shop — bike and car service desk
 
-A Java 17 / MySQL CLI for one repair-shop operator. The main menu has three areas:
-**Jobs**, **Parts**, and **Reports and files**.
+A Java 17 / MySQL CLI for a bike and car workshop. The main menu has three areas:
+**Service jobs**, **Spare parts**, and **Workshop reports and files**.
 
 ## Run on Windows
 
@@ -39,12 +39,12 @@ java -cp "out;lib/*" Main
 
 | I want to… | Pick |
 | --- | --- |
-| Book a repair | **Jobs → New job**. Enter each problem on a separate line. |
-| Work on a repair | **Jobs → Find and open a job**. Press Enter to see all jobs, then type the job ID. |
+| Book a bike or car service | **Service jobs → Book a service job**. Enter the vehicle details and list each service item separately, such as an oil change or brake inspection. |
+| Open a job card | **Service jobs → Find and open a job**. Press Enter to see all jobs, then type the job ID. |
 | Record a part I used | Open the job, then pick **Add a part used**. Stock updates right away. |
-| Move a job along | Open the job and pick **Start repair**, **Mark ready for pickup**, or **Mark picked up**, whichever is shown. Mark every problem fixed before marking the job ready. |
-| Add or check stock | **Parts**. Choose **Add a new part**, **Add stock to an existing part**, or **See all parts**. |
-| Check low stock or use a CSV | **Reports and files**. |
+| Move a job along | Open the job and pick **Start service**, **Mark ready for pickup**, or **Mark picked up**, whichever is shown. Finish all service items before marking the vehicle ready. |
+| Add or check stock | **Spare parts**. Choose **Add a new part**, **Add stock to an existing part**, or **See all parts**. |
+| Check low stock or use a CSV | **Workshop reports and files**. |
 
 The app doesn't load any sample records. It keeps existing MySQL records.
 
@@ -53,12 +53,12 @@ no parts used. Use **Cancel this job** to stop an unfinished repair and keep its
 history. Cancellation doesn't return parts to stock. **Delete a part** is only
 allowed if the part has never been used on a job.
 
-To import or save stock CSVs, go to **Reports and files → Stock files (CSV)**.
+To import or save stock CSVs, go to **Workshop reports and files → Stock files (CSV)**.
 The stock CSV header is `id,name,quantity`. Imports add new IDs only and are
 all-or-nothing. Exports ask before replacing a file. Treat exported text as data
 when opening it in spreadsheet software.
 
-**Reports and files → More tools** has the urgent-job list, repair summaries,
+**Workshop reports and files → More tools** has the urgent-job list, vehicle service summaries,
 stock statistics, batch restocking, and automatic inventory backups. Batch
 restocking reads `PART_ID QUANTITY` pairs and saves each pair as it is read.
 Automatic backups are off by default and save inventory snapshots in `reports/`

@@ -57,7 +57,7 @@ class RepairJob extends Entity {
         super(id);
         this.device = required(device);
         this.issue = required(issue);
-        if (this.device.length() > 255) throw new ShopException("Vehicle/device name is too long.");
+        if (this.device.length() > 255) throw new ShopException("Vehicle details are too long.");
     }
 
     public String getDevice() { return device; }

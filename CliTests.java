@@ -20,12 +20,12 @@ public class CliTests {
         check(!Database.isOpen("READY"));
         check(!Database.isOpen("DELIVERED"));
         check(!Database.isOpen("CANCELLED"));
-        check(Main.statusLabel("RECEIVED").equals("Waiting for repair"));
-        check(Main.statusLabel("IN_REPAIR").equals("In repair"));
+        check(Main.statusLabel("RECEIVED").equals("Waiting for service"));
+        check(Main.statusLabel("IN_REPAIR").equals("In service"));
         check(Main.statusLabel("READY").equals("Ready for pickup"));
         check(Main.statusLabel("DELIVERED").equals("Picked up"));
         check(Main.statusLabel("CANCELLED").equals("Cancelled"));
-        check(Main.nextAction("RECEIVED").equals("Start repair"));
+        check(Main.nextAction("RECEIVED").equals("Start service"));
         check(Main.nextAction("IN_REPAIR").equals("Mark ready for pickup"));
         check(Main.nextAction("READY").equals("Mark picked up"));
         check(Main.nextAction("DELIVERED") == null);
@@ -40,7 +40,7 @@ public class CliTests {
         check(new Part(" P1 ", " Battery ", 0).getName().equals("Battery"));
         check(new Part("P1", "Battery", Integer.MAX_VALUE).getQuantity() == Integer.MAX_VALUE);
         String banner = Terminal.banner();
-        check(banner.contains("Repair Shop - Jobs, Parts & Reports"));
+        check(banner.contains("Repair Shop - Bike & Car Service"));
         check(banner.lines().noneMatch(line -> line.length() > 76));
         String menu = Terminal.menuText("Repair Shop Main Menu", java.util.List.of("1. Jobs", "0. Exit"));
         check(menu.contains("= REPAIR SHOP MAIN MENU ="));

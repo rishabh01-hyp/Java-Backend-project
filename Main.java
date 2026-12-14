@@ -28,8 +28,8 @@ public class Main {
 
     private void run() {
         try {
-            menu("Repair Shop Main Menu", "Exit", option("Jobs", this::jobs), option("Parts", this::inventory),
-                    option("Reports and files", this::reports));
+            menu("Repair Shop Main Menu", "Exit", option("Service jobs", this::jobs), option("Spare parts", this::inventory),
+                    option("Workshop reports and files", this::reports));
             System.out.println("Goodbye.");
         } finally {
             backup.stop();
@@ -37,19 +37,19 @@ public class Main {
     }
 
     private void jobs() {
-        menu("Jobs", "Back", option("New job", this::createJob),
+        menu("Service jobs", "Back", option("Book a service job", this::createJob),
                 option("Find and open a job", this::findJobs), option("Delete a job", this::deleteJob));
     }
 
     private void createJob() throws SQLException {
         String id = id("Job ID: ");
-        String device = text("What needs repair? ");
+        String vehicle = text("Vehicle (bike/car make, model, and plate if known): ");
         String customer = text("Customer name (optional): ");
         String phone = text("Customer phone (optional): ");
         List<String> tasks = new ArrayList<>();
-        tasks.add(Entity.required(text("What's wrong? ")));
-        for (String task; !(task = text("Another problem? (Enter to save): ")).isEmpty();) tasks.add(task);
-        db.addJob(new RepairJob(id, device, tasks.get(0)), customer, phone, tasks);
+        tasks.add(Entity.required(text("Reported issue or service needed: ")));
+        for (String task; !(task = text("Another item? (Enter to save): ")).isEmpty();) tasks.add(task);
+        db.addJob(new RepairJob(id, vehicle, tasks.get(0)), customer, phone, tasks);
         showJob(id);
     }
 
@@ -60,10 +60,10 @@ public class Main {
             return matches(query, job.getId(), job.getDevice(), card.customer(), card.phone(), job.getIssue());
         }).toList();
         if (cards.isEmpty()) {
-            System.out.println("No jobs found. To add one, choose New job.");
+            System.out.println("No jobs found. Choose Book a service job to add one.");
             return;
         }
-        Terminal.table(List.of("Job ID", "Vehicle / device", "Problem", "Status"), cards.stream()
+        Terminal.table(List.of("Job ID", "Vehicle", "Service item", "Status"), cards.stream()
                 .map(c -> List.of(c.job().getId(), c.job().getDevice(), c.job().getIssue(), statusLabel(c.status())))
                 .toList());
         String id = text("Job ID to open (Enter to go back): ");
@@ -77,12 +77,12 @@ public class Main {
             List<Option> options = new ArrayList<>();
             options.add(option("Show job details", () -> showJob(id)));
             if (Database.isOpen(status)) {
-                options.add(option("Add a problem", () -> {
-                    db.addTask(id, text("Problem: "));
+                options.add(option("Add a service item", () -> {
+                    db.addTask(id, text("Issue or work needed: "));
                     showJob(id);
                 }));
-                options.add(option("Mark a problem fixed or not fixed", () -> {
-                    db.toggleTask(id, Long.parseLong(text("Problem number shown on the job: ")));
+                options.add(option("Mark a service item done or pending", () -> {
+                    db.toggleTask(id, Long.parseLong(text("Service item number: ")));
                     showJob(id);
                 }));
                 options.add(option("Add a part used", () -> usePart(id)));
@@ -108,7 +108,7 @@ public class Main {
 
     static String nextAction(String status) {
         return switch (status) {
-            case "RECEIVED" -> "Start repair";
+            case "RECEIVED" -> "Start service";
             case "IN_REPAIR" -> "Mark ready for pickup";
             case "READY" -> "Mark picked up";
             default -> null;
@@ -118,7 +118,7 @@ public class Main {
     private void usePart(String id) throws SQLException {
         List<Part> parts = db.parts().stream().filter(part -> part.getQuantity() > 0).toList();
         if (parts.isEmpty()) {
-            System.out.println("No parts in stock. Go to Parts to add or restock them.");
+            System.out.println("No parts in stock. Go to Spare parts to add or restock them.");
             return;
         }
         showStock(parts);
@@ -131,17 +131,17 @@ public class Main {
     private void showJob(String id) throws SQLException {
         Database.JobCard card = db.job(id);
         List<String> details = new ArrayList<>();
-        details.add("Vehicle / device: " + card.job().getDevice());
+        details.add("Vehicle: " + card.job().getDevice());
         details.add("Status: " + statusLabel(card.status()));
         if (!card.customer().isEmpty()) details.add("Customer: " + card.customer());
         if (!card.phone().isEmpty()) details.add("Phone: " + card.phone());
         List<Database.Task> tasks = db.tasks(id);
         String issue = card.job().getIssue();
         details.add("");
-        if (tasks.stream().noneMatch(t -> t.description().equals(issue))) details.add("Reported problem: " + issue);
+        if (tasks.stream().noneMatch(t -> t.description().equals(issue))) details.add("Reported issue: " + issue);
         if (!tasks.isEmpty()) {
-            details.add("Problems");
-            tasks.forEach(t -> details.add("  " + t.number() + ". " + t.description() + (t.done() ? " (fixed)" : " (not fixed)")));
+            details.add("Service checklist");
+            tasks.forEach(t -> details.add("  " + t.number() + ". " + t.description() + (t.done() ? " (done)" : " (pending)")));
         }
         List<Database.Usage> usage = db.usage(id);
         details.add("");
@@ -150,7 +150,7 @@ public class Main {
             details.add("Parts used");
             usage.forEach(u -> details.add("  " + u.name() + " (" + u.part() + ") x" + u.quantity()));
         }
-        Terminal.panel("Job card: " + id, details);
+        Terminal.panel("Service job card: " + id, details);
     }
 
     private void deleteJob() throws SQLException {
@@ -163,7 +163,7 @@ public class Main {
     }
 
     private void inventory() {
-        menu("Parts", "Back", option("See all parts", () -> {
+        menu("Spare parts", "Back", option("See all parts", () -> {
             String query = text("Search parts (Enter to see all): ");
             showStock(db.parts().stream().filter(p -> matches(query, p.getId(), p.getName())).toList());
         }), option("Add a new part", () -> {
@@ -182,12 +182,12 @@ public class Main {
     }
 
     private void reports() {
-        menu("Reports and files", "Back", option("Shop summary", () -> {
+        menu("Workshop reports and files", "Back", option("Workshop summary", () -> {
             List<Database.JobCard> jobs = db.jobs();
             List<Part> parts = db.parts();
-            Terminal.table(List.of("Shop summary", "Count"), List.of(
-                    List.of("Waiting for repair", Long.toString(count(jobs, "RECEIVED"))),
-                    List.of("In repair", Long.toString(count(jobs, "IN_REPAIR"))),
+            Terminal.table(List.of("Workshop summary", "Count"), List.of(
+                    List.of(statusLabel("RECEIVED"), Long.toString(count(jobs, "RECEIVED"))),
+                    List.of(statusLabel("IN_REPAIR"), Long.toString(count(jobs, "IN_REPAIR"))),
                     List.of("Ready for pickup", Long.toString(count(jobs, "READY"))),
                     List.of("Picked up", Long.toString(count(jobs, "DELIVERED"))),
                     List.of("Cancelled", Long.toString(count(jobs, "CANCELLED"))),
@@ -219,7 +219,7 @@ public class Main {
                 option("Mark a waiting job urgent", () -> {
                     db.markUrgent(id("Job ID: "));
                     System.out.println("Job marked urgent.");
-                }), option("Show repair summary", () -> Features.receipt(db, id("Job ID: "))),
+                }), option("Show vehicle service summary", () -> Features.receipt(db, id("Job ID: "))),
                 option("See stock and usage statistics", () -> Features.analytics(db)),
                 option("Add stock from a text file", () -> Features.batchRestock(db, text("File path: "))),
                 option("Turn automatic stock backups on/off", backup::toggle));
@@ -263,8 +263,8 @@ public class Main {
 
     static String statusLabel(String status) {
         return switch (status) {
-            case "RECEIVED" -> "Waiting for repair";
-            case "IN_REPAIR" -> "In repair";
+            case "RECEIVED" -> "Waiting for service";
+            case "IN_REPAIR" -> "In service";
             case "READY" -> "Ready for pickup";
             case "DELIVERED" -> "Picked up";
             case "CANCELLED" -> "Cancelled";
