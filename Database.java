@@ -52,7 +52,7 @@ class Database implements AutoCloseable {
             throw e;
         }
     }
-
+	// Retrieves the current progress status of a repair job.
     public synchronized String status(String id) throws SQLException {
         job(id);
         try (PreparedStatement query = connection.prepareStatement("SELECT status FROM job_progress WHERE job_id=?")) {
@@ -60,7 +60,7 @@ class Database implements AutoCloseable {
             try (ResultSet rows = query.executeQuery()) { return rows.next() ? rows.getString(1) : "RECEIVED"; }
         }
     }
-
+// Moves a repair job to its next progress stage.
     public synchronized void advanceJob(String id) throws SQLException {
         String current = status(id);
         String next = switch (current) {
@@ -109,7 +109,7 @@ class Database implements AutoCloseable {
         }
         return result;
     }
-
+// Retrieves all spare parts currently stored in the database.
     public synchronized List<Part> parts() throws SQLException {
         List<Part> parts = new ArrayList<>();
         try (Statement statement = connection.createStatement();
@@ -119,7 +119,7 @@ class Database implements AutoCloseable {
         Collections.sort(parts);
         return parts;
     }
-
+// Inserts multiple spare parts using a database transaction.
     public synchronized void addParts(List<Part> parts) throws SQLException {
         connection.setAutoCommit(false);
         try {
@@ -157,7 +157,7 @@ class Database implements AutoCloseable {
             }
         }
     }
-
+// Records part usage and updates stock within a transaction.
     public synchronized int usePart(String job, String part, int quantity)
         throws SQLException, InsufficientStockException {
     Entity.positive(quantity);
@@ -249,7 +249,7 @@ class Database implements AutoCloseable {
         }
         return result;
     }
-
+// Increases the available quantity of an existing spare part.
     public synchronized void restock(String id, int amount) throws SQLException {
         Entity.positive(amount);
         try (PreparedStatement query = connection.prepareStatement("UPDATE spare_parts SET quantity=quantity+? WHERE id=? AND quantity<=?")) {
@@ -259,7 +259,7 @@ class Database implements AutoCloseable {
             if (query.executeUpdate() != 1) throw new ShopException("Unknown part or stock exceeds integer range.");
         }
     }
-
+// Removes a spare part from the inventory.
     public synchronized void deletePart(String id) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("DELETE FROM spare_parts WHERE id=?")) {
             query.setString(1, id);
