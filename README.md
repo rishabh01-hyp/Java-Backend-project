@@ -52,16 +52,18 @@ The 15 checks cover validation, JSON escaping and form decoding. They do not tes
 
 ## Project structure
 
-| File | Purpose |
+The project is organised into Java source files and supporting web resources.
+
+| File / Folder | Description |
 | --- | --- |
-| `Main.java` | Console menu |
-| `Shop.java` | Models, custom exception, worker thread |
-| `Database.java` | JDBC, tables and transactions |
-| `Extras.java` | Urgent queue, analytics, receipts, backup |
-| `Csv.java` | CSV reading and writing |
-| `WebServer.java` | Local HTTP server |
-| `web/` | HTML, CSS and JavaScript |
-| `WebTests.java` | Automated checks |
+| `Main.java` | Handles the console menu and user input |
+| `Shop.java` | Contains core models, custom exceptions and worker thread |
+| `Database.java` | Manages database connections, tables and transactions |
+| `Extras.java` | Contains additional features such as analytics, receipts and automatic backups |
+| `Csv.java` | Handles CSV file reading and writing |
+| `WebServer.java` | Manages the local web server |
+| `web/` | Contains the HTML, CSS and JavaScript resources |
+| `WebTests.java` | Contains automated tests for web-related functionality |
 
 ## Syllabus coverage
 
