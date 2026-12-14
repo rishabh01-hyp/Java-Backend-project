@@ -78,7 +78,9 @@ class Database implements AutoCloseable {
 
     public synchronized void markUrgent(String id) throws SQLException {
     job(id);
-    try (PreparedStatement query = connection.prepareStatement("INSERT IGNORE INTO urgent_jobs VALUES (?)")) {
+
+    try (PreparedStatement query = connection.prepareStatement(
+            "INSERT IGNORE INTO urgent_jobs VALUES (?)")) {
         query.setString(1, id);
         query.executeUpdate();
     }
@@ -86,10 +88,15 @@ class Database implements AutoCloseable {
 
     public synchronized Set<String> urgentJobs() throws SQLException {
     Set<String> ids = new HashSet<>();
+
     try (Statement statement = connection.createStatement();
-         ResultSet rows = statement.executeQuery("SELECT job_id FROM urgent_jobs")) {
-        while (rows.next()) ids.add(rows.getString(1));
+         ResultSet rows = statement.executeQuery(
+                 "SELECT job_id FROM urgent_jobs")) {
+        while (rows.next()) {
+            ids.add(rows.getString(1));
+        }
     }
+
     return ids;
 }
 
