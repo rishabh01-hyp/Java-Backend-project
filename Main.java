@@ -79,14 +79,23 @@ public class Main {
     }
 
     private static void menu() {
-        System.out.println("\n1 Add part       2 List stock       3 Create job");
-        System.out.println("4 View job       5 Queue part usage 6 Low-stock report");
-        System.out.println("7 Usage report   8 Import CSV       9 Export inventory");
-        System.out.println("10 Export usage  11 Wait for queue  12 Export low stock");
-        System.out.println("13 Restock       14 Delete unused part");
-        System.out.println("15 Advance job   16 Mark urgent   17 Waiting queue  18 Analytics");
-        System.out.println("19 Receipt       20 Batch restock 21 Auto-backup    22 Reorder list   0 Exit");
-    }
+    System.out.println("\n==============================================");
+    System.out.println("              REPAIR SHOP MENU");
+    System.out.println("==============================================");
+    System.out.println(" 1. Add part          2. List stock");
+    System.out.println(" 3. Create job        4. View job");
+    System.out.println(" 5. Queue part usage  6. Low-stock report");
+    System.out.println(" 7. Usage report      8. Import CSV");
+    System.out.println(" 9. Export inventory  10. Export usage");
+    System.out.println("11. Wait for queue    12. Export low stock");
+    System.out.println("13. Restock           14. Delete unused part");
+    System.out.println("15. Advance job       16. Mark urgent");
+    System.out.println("17. Waiting queue     18. Analytics");
+    System.out.println("19. Receipt           20. Batch restock");
+    System.out.println("21. Auto-backup       22. Reorder list");
+    System.out.println(" 0. Exit");
+    System.out.println("==============================================");
+}
 
     private static String text(String prompt) {
         System.out.print(prompt);
