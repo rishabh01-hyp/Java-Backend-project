@@ -1,6 +1,6 @@
 # Repair Shop — bike and car service desk
 
-A Java 17 / MySQL CLI for a bike and car workshop. The admin main menu has nine
+A Java 17 / MySQL CLI for a bike and car workshop. The admin main menu has eight
 options, including direct access to bills, vehicle history, low-stock alerts,
 and revenue. Mechanics see the service job workspace.
 
@@ -61,6 +61,12 @@ java -cp "out;lib/*" Main
 | 8. Daily activity and pending days | **Daily activity and pending jobs** has both reports. |
 | 9. Monthly billed revenue | **Monthly billed revenue** totals complete bills by pickup month. It excludes jobs without pickup dates or complete charges and does not track payments. |
 
+New bookings get a job ID automatically, starting at `JOB-000001` on a fresh
+installation. Existing IDs are unchanged. For optional example records, launch
+the updated app once, then run [the demo job script](scripts/add-demo-car-jobs.sql)
+against your chosen MySQL database. It adds two fictional car jobs without deleting
+or changing existing jobs.
+
 Each job's checklist starts at **1**. Use those on-screen numbers to toggle items,
 regardless of when the job was created. Bills on active jobs are provisional.
 Labour stops being editable on pickup or cancellation, and catalog price and name
@@ -73,17 +79,9 @@ no parts used. Use **Cancel this job** to stop an unfinished repair and keep its
 history. Cancellation doesn't return parts to stock. **Delete a part** is only
 allowed if the part has never been used on a job.
 
-To import or save stock CSVs, go to **Workshop summary, CSV and tools → Stock files (CSV)**.
-The stock CSV header is `id,name,quantity,unit_price,minimum_stock`. The older
-`id,name,quantity` format still imports, with no price and a minimum of zero.
-Imports add new IDs only and are all-or-nothing. Exports ask before replacing a file. Treat exported text as data
-when opening it in spreadsheet software.
-
-**Workshop summary, CSV and tools → More tools** has the urgent-job list, vehicle service summaries,
-stock statistics, batch restocking, and automatic inventory backups. Batch
-restocking reads `PART_ID QUANTITY` pairs and saves each pair as it is read.
-Automatic backups are off by default and save inventory snapshots in `reports/`
-while the app is running.
+**Low-stock alerts** can export flagged parts to a CSV with the header
+`id,name,quantity,unit_price,minimum_stock`. The app asks before overwriting a
+file. Treat exported text as data when opening it in spreadsheet software.
 
 ## Code walkthrough and checks
 

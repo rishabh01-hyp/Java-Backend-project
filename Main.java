@@ -42,8 +42,7 @@ public class Main {
                         option("Low-stock alerts", this::lowStock),
                         option("Daily activity and pending jobs", this::activity),
                         option("Monthly billed revenue", this::monthlyRevenue),
-                        option("Mechanics and accounts", this::manageStaff),
-                        option("Workshop summary, CSV and tools", this::reports));
+                        option("Mechanics and accounts", this::manageStaff));
             } else {
                 menu("Repair Shop Main Menu - Mechanic", "Exit", option("Service jobs", this::jobs));
             }
@@ -109,7 +108,6 @@ public class Main {
     }
 
     private void createJob() throws SQLException {
-        String id = id("Job ID: ");
         String vehicle = text("Vehicle make and model: ");
         String registration = text("Registration number (optional): ");
         String customer = text("Customer name (optional): ");
@@ -118,8 +116,9 @@ public class Main {
         List<String> tasks = new ArrayList<>();
         tasks.add(Entity.required(text("Reported issue or service needed: ")));
         for (String task; !(task = text("Another item? (Enter to save): ")).isEmpty();) tasks.add(task);
-        db.addJob(new RepairJob(id, vehicle, tasks.get(0)), registration.isEmpty() ? null : RepairJob.registration(registration),
+        String id = db.addJob(vehicle, registration.isEmpty() ? null : RepairJob.registration(registration),
                 customer, phone, labour, tasks);
+        System.out.println("Booked job " + id + ".");
         showJob(id);
     }
 

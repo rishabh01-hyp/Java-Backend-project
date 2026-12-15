@@ -15,6 +15,8 @@ public class CliTests {
         check(Main.matches("NO POWER", "J1", "Phone", "No power"));
         check(Main.matches("", "J1", "Phone", "No power"));
         check(!Main.matches("screen", "J1", "Phone", "No power"));
+        check(Database.jobId(1).equals("JOB-000001"));
+        check(Database.jobId(1000000).equals("JOB-1000000"));
         check(Database.isOpen("RECEIVED"));
         check(Database.isOpen("IN_REPAIR"));
         check(!Database.isOpen("READY"));

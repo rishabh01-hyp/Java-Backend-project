@@ -45,6 +45,8 @@ class Database implements AutoCloseable {
                     + "job_id VARCHAR(64) NOT NULL, part_id VARCHAR(64) NOT NULL, "
                     + "quantity INT NOT NULL CHECK(quantity > 0), FOREIGN KEY(job_id) REFERENCES repair_jobs(id), "
                     + "FOREIGN KEY(part_id) REFERENCES spare_parts(id))" + engine);
+            sql.executeUpdate("CREATE TABLE IF NOT EXISTS job_id_sequence (sequence_key TINYINT PRIMARY KEY, "
+                    + "next_number BIGINT NOT NULL)" + engine);
             sql.executeUpdate("CREATE TABLE IF NOT EXISTS job_progress (job_id VARCHAR(64) PRIMARY KEY, "
                     + "status VARCHAR(32) NOT NULL, FOREIGN KEY(job_id) REFERENCES repair_jobs(id))" + engine);
             sql.executeUpdate("CREATE TABLE IF NOT EXISTS job_tasks (task_id BIGINT AUTO_INCREMENT PRIMARY KEY, "
@@ -68,11 +70,15 @@ class Database implements AutoCloseable {
             addColumn(sql, "part_usage", "unit_price", "DECIMAL(12,2) NULL");
             addColumn(sql, "part_usage", "part_name", "VARCHAR(255) NULL");
             try (ResultSet rows = sql.executeQuery("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() "
-                    + "AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage','job_progress','job_tasks','job_contacts','urgent_jobs','mechanics','shop_accounts')")) {
+                    + "AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage','job_progress','job_tasks','job_contacts','urgent_jobs','mechanics','shop_accounts','job_id_sequence')")) {
                 while (rows.next()) if (!"InnoDB".equalsIgnoreCase(rows.getString(1))) {
                     throw new SQLException("Shop tables must use InnoDB.");
                 }
             }
+            sql.executeUpdate("INSERT INTO job_id_sequence(sequence_key,next_number) "
+                    + "SELECT 1, seed FROM (SELECT COALESCE(MAX(CAST(SUBSTRING(id,5) AS UNSIGNED)),0)+1 AS seed "
+                    + "FROM repair_jobs WHERE id REGEXP '^JOB-[0-9]{1,18}$') AS existing_ids "
+                    + "ON DUPLICATE KEY UPDATE next_number=GREATEST(next_number,seed)");
         } catch (SQLException e) {
             connection.close();
             throw e;
@@ -158,14 +164,23 @@ class Database implements AutoCloseable {
         return first(select(CARDS + " WHERE j.id=?", Database::card, id), "Unknown job: " + id);
     }
 
-    void addJob(RepairJob job, String registration, String customer, String phone, BigDecimal labour,
-                List<String> tasks) throws SQLException {
-        transaction(() -> {
+    static String jobId(long number) {
+        return String.format(Locale.ROOT, "JOB-%06d", number);
+    }
+
+    String addJob(String vehicle, String registration, String customer, String phone, BigDecimal labour,
+                  List<String> tasks) throws SQLException {
+        return transaction(() -> {
+            long number = first(select("SELECT next_number FROM job_id_sequence WHERE sequence_key=1 FOR UPDATE",
+                    row -> row.getLong(1)), "Job number sequence is missing.");
+            String id = jobId(number);
+            RepairJob job = new RepairJob(id, vehicle, tasks.get(0));
             update("INSERT INTO repair_jobs(id,device,issue,registration,booked_on,labour_charge) VALUES (?,?,?,?,?,?)",
-                    job.getId(), job.getDevice(), job.getIssue(), registration, LocalDate.now(), labour);
-            update("INSERT INTO job_contacts(job_id,customer,phone) VALUES (?,?,?)", job.getId(), customer, phone);
-            for (String task : tasks) insertTask(job.getId(), task);
-            return null;
+                    id, job.getDevice(), job.getIssue(), registration, LocalDate.now(), labour);
+            update("INSERT INTO job_contacts(job_id,customer,phone) VALUES (?,?,?)", id, customer, phone);
+            for (String task : tasks) insertTask(id, task);
+            update("UPDATE job_id_sequence SET next_number=next_number+1 WHERE sequence_key=1");
+            return id;
         });
     }
 
