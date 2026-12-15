@@ -1,11 +1,20 @@
+import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.*;
 
 /** JDBC repository. One CLI process per shop; related writes commit together. */
 class Database implements AutoCloseable {
-    record JobCard(RepairJob job, String status, String customer, String phone) {}
+    record JobCard(RepairJob job, String status, String customer, String phone, String registration,
+                   LocalDate booked, LocalDate pickedUp, BigDecimal labour, String mechanicId, String mechanicName) {}
     record Task(long number, String description, boolean done) {}
-    record Usage(String job, String part, String name, long quantity) {}
+    record Usage(String job, String part, String name, long quantity, BigDecimal unitPrice) {
+        BigDecimal subtotal() { return unitPrice == null ? null : unitPrice.multiply(BigDecimal.valueOf(quantity)); }
+    }
+    record Mechanic(String id, String name) {}
+    record StockChange(int remaining, int minimum) {
+        boolean low() { return remaining < minimum; }
+    }
 
     private final Connection connection;
 
@@ -46,8 +55,20 @@ class Database implements AutoCloseable {
                     + "FOREIGN KEY(job_id) REFERENCES repair_jobs(id) ON DELETE CASCADE)" + engine);
             sql.executeUpdate("CREATE TABLE IF NOT EXISTS urgent_jobs (job_id VARCHAR(64) PRIMARY KEY, "
                     + "FOREIGN KEY(job_id) REFERENCES repair_jobs(id))" + engine);
+            sql.executeUpdate("CREATE TABLE IF NOT EXISTS mechanics (id VARCHAR(64) PRIMARY KEY, name VARCHAR(255) NOT NULL)" + engine);
+            sql.executeUpdate("CREATE TABLE IF NOT EXISTS shop_accounts (username VARCHAR(64) PRIMARY KEY, "
+                    + "account_role VARCHAR(16) NOT NULL, salt BINARY(16) NOT NULL, password_hash BINARY(32) NOT NULL)" + engine);
+            addColumn(sql, "spare_parts", "unit_price", "DECIMAL(12,2) NULL");
+            addColumn(sql, "spare_parts", "minimum_stock", "INT NOT NULL DEFAULT 0 CHECK(minimum_stock >= 0)");
+            addColumn(sql, "repair_jobs", "registration", "VARCHAR(32) NULL");
+            addColumn(sql, "repair_jobs", "booked_on", "DATE NULL");
+            addColumn(sql, "repair_jobs", "picked_up_on", "DATE NULL");
+            addColumn(sql, "repair_jobs", "labour_charge", "DECIMAL(12,2) NULL");
+            addColumn(sql, "repair_jobs", "mechanic_id", "VARCHAR(64) NULL, ADD FOREIGN KEY (mechanic_id) REFERENCES mechanics(id)");
+            addColumn(sql, "part_usage", "unit_price", "DECIMAL(12,2) NULL");
+            addColumn(sql, "part_usage", "part_name", "VARCHAR(255) NULL");
             try (ResultSet rows = sql.executeQuery("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() "
-                    + "AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage','job_progress','job_tasks','job_contacts','urgent_jobs')")) {
+                    + "AND TABLE_NAME IN ('spare_parts','repair_jobs','part_usage','job_progress','job_tasks','job_contacts','urgent_jobs','mechanics','shop_accounts')")) {
                 while (rows.next()) if (!"InnoDB".equalsIgnoreCase(rows.getString(1))) {
                     throw new SQLException("Shop tables must use InnoDB.");
                 }
@@ -58,13 +79,75 @@ class Database implements AutoCloseable {
         }
     }
 
+    private void addColumn(Statement sql, String table, String column, String declaration) throws SQLException {
+        try (ResultSet existing = connection.getMetaData().getColumns(connection.getCatalog(), null, table, "%")) {
+            while (existing.next()) if (column.equalsIgnoreCase(existing.getString("COLUMN_NAME"))) return;
+        }
+        sql.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + declaration);
+    }
+
+    boolean hasAccounts() throws SQLException {
+        return !select("SELECT 1 FROM shop_accounts LIMIT 1", row -> row.getInt(1)).isEmpty();
+    }
+
+    void addAccount(Accounts.Account account) throws SQLException {
+        update("INSERT INTO shop_accounts(username,account_role,salt,password_hash) VALUES (?,?,?,?)",
+                account.username(), account.role().name(), account.salt(), account.hash());
+    }
+
+    Accounts.Account account(String username) throws SQLException {
+        return select("SELECT username,account_role,salt,password_hash FROM shop_accounts WHERE username=?",
+                row -> new Accounts.Account(row.getString(1), Accounts.Role.valueOf(row.getString(2)),
+                        row.getBytes(3), row.getBytes(4)), username).stream().findFirst().orElse(null);
+    }
+
     private static final String CARDS = "SELECT j.id,j.device,j.issue,COALESCE(p.status,'RECEIVED'), "
-            + "COALESCE(c.customer,''),COALESCE(c.phone,'') FROM repair_jobs j "
-            + "LEFT JOIN job_progress p ON p.job_id=j.id LEFT JOIN job_contacts c ON c.job_id=j.id";
+            + "COALESCE(c.customer,''),COALESCE(c.phone,''),j.registration,j.booked_on,j.picked_up_on,j.labour_charge, "
+            + "j.mechanic_id,m.name FROM repair_jobs j LEFT JOIN job_progress p ON p.job_id=j.id "
+            + "LEFT JOIN job_contacts c ON c.job_id=j.id LEFT JOIN mechanics m ON m.id=j.mechanic_id";
 
     private static JobCard card(ResultSet row) throws SQLException {
         return new JobCard(new RepairJob(row.getString(1), row.getString(2), row.getString(3)),
-                row.getString(4), row.getString(5), row.getString(6));
+                row.getString(4), row.getString(5), row.getString(6), row.getString(7),
+                row.getObject(8, LocalDate.class), row.getObject(9, LocalDate.class), row.getBigDecimal(10),
+                row.getString(11), row.getString(12));
+    }
+
+    List<JobCard> history(String registration) throws SQLException {
+        return select(CARDS + " WHERE j.registration=? ORDER BY j.booked_on DESC,j.id", Database::card, registration);
+    }
+
+    List<Mechanic> mechanics() throws SQLException {
+        return select("SELECT id,name FROM mechanics ORDER BY id", row -> new Mechanic(row.getString(1), row.getString(2)));
+    }
+
+    void addMechanic(String id, String name) throws SQLException {
+        update("INSERT INTO mechanics(id,name) VALUES (?,?)", Entity.validId(id), Entity.required(name));
+    }
+
+    void assignMechanic(String jobId, String mechanicId) throws SQLException {
+        requireOpen(job(jobId).status());
+        if (mechanicId != null && !referenced("SELECT 1 FROM mechanics WHERE id=?", mechanicId)) {
+            throw new ShopException("Unknown mechanic: " + mechanicId);
+        }
+        update("UPDATE repair_jobs SET mechanic_id=? WHERE id=?", mechanicId, jobId);
+    }
+
+    void editJob(String id, String device, String registration, String customer, String phone) throws SQLException {
+        transaction(() -> {
+            RepairJob existing = job(id).job();
+            String validatedDevice = new RepairJob(id, device, existing.getIssue()).getDevice();
+            update("UPDATE repair_jobs SET device=?,registration=? WHERE id=?", validatedDevice, registration, id);
+            update("INSERT INTO job_contacts(job_id,customer,phone) VALUES (?,?,?) "
+                    + "ON DUPLICATE KEY UPDATE customer=?,phone=?", id, customer, phone, customer, phone);
+            return null;
+        });
+    }
+
+    void setLabour(String id, BigDecimal labour) throws SQLException {
+        String status = job(id).status();
+        if (!isOpen(status) && !status.equals("READY")) throw new ShopException("Labour is locked on closed jobs.");
+        update("UPDATE repair_jobs SET labour_charge=? WHERE id=?", labour, id);
     }
 
     List<JobCard> jobs() throws SQLException {
@@ -75,9 +158,11 @@ class Database implements AutoCloseable {
         return first(select(CARDS + " WHERE j.id=?", Database::card, id), "Unknown job: " + id);
     }
 
-    void addJob(RepairJob job, String customer, String phone, List<String> tasks) throws SQLException {
+    void addJob(RepairJob job, String registration, String customer, String phone, BigDecimal labour,
+                List<String> tasks) throws SQLException {
         transaction(() -> {
-            update("INSERT INTO repair_jobs(id,device,issue) VALUES (?,?,?)", job.getId(), job.getDevice(), job.getIssue());
+            update("INSERT INTO repair_jobs(id,device,issue,registration,booked_on,labour_charge) VALUES (?,?,?,?,?,?)",
+                    job.getId(), job.getDevice(), job.getIssue(), registration, LocalDate.now(), labour);
             update("INSERT INTO job_contacts(job_id,customer,phone) VALUES (?,?,?)", job.getId(), customer, phone);
             for (String task : tasks) insertTask(job.getId(), task);
             return null;
@@ -125,7 +210,11 @@ class Database implements AutoCloseable {
         if (next.equals("READY") && tasks(id).stream().anyMatch(task -> !task.done())) {
             throw new ShopException("Finish all service items before marking the vehicle ready.");
         }
-        saveStatus(id, next);
+        transaction(() -> {
+            saveStatus(id, next);
+            if (next.equals("DELIVERED")) update("UPDATE repair_jobs SET picked_up_on=? WHERE id=?", LocalDate.now(), id);
+            return null;
+        });
     }
 
     void cancelJob(String id) throws SQLException {
@@ -159,38 +248,52 @@ class Database implements AutoCloseable {
         });
     }
 
-    List<Part> parts() throws SQLException {
-        return select("SELECT id,name,quantity FROM spare_parts ORDER BY id",
-                row -> new Part(row.getString(1), row.getString(2), row.getInt(3)));
+    private static final String PARTS = "SELECT id,name,quantity,unit_price,minimum_stock FROM spare_parts";
+
+    private static Part part(ResultSet row) throws SQLException {
+        return new Part(row.getString(1), row.getString(2), row.getInt(3), row.getBigDecimal(4), row.getInt(5));
+    }
+
+    List<Part> parts() throws SQLException { return select(PARTS + " ORDER BY id", Database::part); }
+
+    Part part(String id) throws SQLException {
+        return first(select(PARTS + " WHERE id=?", Database::part, id), "Unknown part: " + id);
+    }
+
+    void editPart(Part part) throws SQLException {
+        update("UPDATE spare_parts SET name=?,unit_price=?,minimum_stock=? WHERE id=?",
+                part.getName(), part.getUnitPrice(), part.getMinimum(), part.getId());
     }
 
     void addParts(List<Part> parts) throws SQLException {
         transaction(() -> {
-            for (Part part : parts) update("INSERT INTO spare_parts(id,name,quantity) VALUES (?,?,?)",
-                    part.getId(), part.getName(), part.getQuantity());
+            for (Part part : parts) update("INSERT INTO spare_parts(id,name,quantity,unit_price,minimum_stock) VALUES (?,?,?,?,?)",
+                    part.getId(), part.getName(), part.getQuantity(), part.getUnitPrice(), part.getMinimum());
             return null;
         });
     }
 
-    int usePart(String jobId, String part, int quantity) throws SQLException {
+    StockChange usePart(String jobId, String part, int quantity) throws SQLException {
         Entity.positive(quantity);
-        requireOpen(job(jobId).status());
         return transaction(() -> {
-            int available = first(select("SELECT quantity FROM spare_parts WHERE id=? FOR UPDATE", row -> row.getInt(1), part),
-                    "Part not found: " + part + ". Use a part ID from the list.");
+            requireOpen(job(jobId).status());
+            Part current = first(select(PARTS + " WHERE id=? FOR UPDATE", Database::part, part), "Part not found: " + part);
+            int available = current.getQuantity();
             if (quantity > available) throw new ShopException("Insufficient stock. Available: " + available);
+            if (current.getUnitPrice() == null) throw new ShopException("An admin must set a price for this part first.");
             int remaining = available - quantity;
             update("UPDATE spare_parts SET quantity=? WHERE id=?", remaining, part);
-            update("INSERT INTO part_usage(job_id,part_id,quantity) VALUES (?,?,?)", jobId, part, quantity);
-            return remaining;
+            update("INSERT INTO part_usage(job_id,part_id,quantity,unit_price,part_name) VALUES (?,?,?,?,?)",
+                    jobId, part, quantity, current.getUnitPrice(), current.getName());
+            return new StockChange(remaining, current.getMinimum());
         });
     }
 
     List<Usage> usage(String job) throws SQLException {
-        String sql = "SELECT u.job_id,u.part_id,p.name,SUM(u.quantity) FROM part_usage u JOIN spare_parts p ON p.id=u.part_id";
-        return select(sql + (job == null ? "" : " WHERE u.job_id=?")
-                        + " GROUP BY u.job_id,u.part_id,p.name ORDER BY u.job_id,u.part_id",
-                row -> new Usage(row.getString(1), row.getString(2), row.getString(3), row.getLong(4)),
+        String sql = "SELECT u.job_id,u.part_id,COALESCE(u.part_name,p.name),u.quantity,u.unit_price "
+                + "FROM part_usage u JOIN spare_parts p ON p.id=u.part_id";
+        return select(sql + (job == null ? "" : " WHERE u.job_id=?") + " ORDER BY u.job_id,u.usage_id",
+                row -> new Usage(row.getString(1), row.getString(2), row.getString(3), row.getLong(4), row.getBigDecimal(5)),
                 job == null ? new Object[0] : new Object[]{job});
     }
 

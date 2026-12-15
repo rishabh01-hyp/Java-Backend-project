@@ -94,7 +94,7 @@ class Features {
         }
         long[][] matrix = new long[jobIds.size()][partIds.size()];
         for (Database.Usage row : usage) {
-            matrix[jobIds.indexOf(row.job())][partIds.indexOf(row.part())] = row.quantity();
+            matrix[jobIds.indexOf(row.job())][partIds.indexOf(row.part())] += row.quantity();
         }
         System.out.println("Parts per job, in this order: " + partIds);
         for (int i = 0; i < matrix.length; i++) System.out.println(jobIds.get(i) + " " + Arrays.toString(matrix[i]));
